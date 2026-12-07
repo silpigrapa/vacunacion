@@ -13,6 +13,7 @@ from modelos.vacunatorio import (
     eliminar_vacunatorio,
     listar_vacunatorios,
 )
+from vistas import tema
 
 
 class FrameVacunatorios(ctk.CTkFrame):
@@ -71,12 +72,12 @@ class FrameVacunatorios(ctk.CTkFrame):
         fila_botones = ctk.CTkFrame(marco_form, fg_color="transparent")
         fila_botones.pack(fill="x", padx=15, pady=15)
 
-        self.boton_guardar = ctk.CTkButton(
+        self.boton_guardar = tema.Boton(
             fila_botones, text="Crear vacunatorio", command=self._guardar
         )
         self.boton_guardar.pack(side="left")
 
-        self.boton_cancelar = ctk.CTkButton(
+        self.boton_cancelar = tema.Boton(
             fila_botones, text="Cancelar", fg_color="gray40", hover_color="gray30",
             command=self._modo_alta
         )
@@ -109,20 +110,23 @@ class FrameVacunatorios(ctk.CTkFrame):
                 # Una vez que existe un central, no se ofrece la opción de
                 # cambiarlo desde acá para evitar reasignarlo por error.
                 if not v["es_central"] and not self.existe_central:
-                    ctk.CTkButton(
+                    tema.Boton(
                         fila, text="Marcar como central", width=140,
+                        compacto=True,
                         fg_color="gray40", hover_color="gray30",
                         command=lambda v=v: self._marcar_central(v),
                     ).pack(side="right", padx=(0, 10))
 
-                ctk.CTkButton(
+                tema.Boton(
                     fila, text="Eliminar", width=70,
+                    compacto=True,
                     fg_color="#b3261e", hover_color="#8c1d17",
                     command=lambda v=v: self._confirmar_eliminar(v),
                 ).pack(side="right", padx=(0, 10))
 
-                ctk.CTkButton(
+                tema.Boton(
                     fila, text="Editar", width=70,
+                    compacto=True,
                     command=lambda v=v: self._cargar_para_editar(v),
                 ).pack(side="right", padx=10)
 
@@ -165,11 +169,11 @@ class FrameVacunatorios(ctk.CTkFrame):
                 self._modo_alta()
             self._refrescar_listado()
 
-        ctk.CTkButton(
+        tema.Boton(
             fila_botones, text="Sí, eliminar", fg_color="#b3261e", hover_color="#8c1d17",
             command=confirmar,
         ).pack(side="left", padx=5)
-        ctk.CTkButton(
+        tema.Boton(
             fila_botones, text="Cancelar", fg_color="gray40", hover_color="gray30",
             command=ventana.destroy,
         ).pack(side="left", padx=5)

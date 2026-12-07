@@ -25,6 +25,7 @@ from vistas.importar_csv_vista import FrameImportarCSV
 from vistas.vacunatorios_vista import FrameVacunatorios
 from vistas.stock_vista import FrameStock
 from vistas.notificaciones_vista import FrameNotificaciones
+from vistas import tema
 
 
 class FramePrincipal(ctk.CTkFrame):
@@ -68,7 +69,7 @@ class FramePrincipal(ctk.CTkFrame):
         ]
 
         for texto, accion in opciones:
-            boton = ctk.CTkButton(menu_lateral, text=texto, command=accion, anchor="w")
+            boton = tema.Boton(menu_lateral, text=texto, command=accion, anchor="w")
             boton.pack(fill="x", padx=10, pady=6)
 
         # --- Área central donde se van a mostrar los distintos módulos ---

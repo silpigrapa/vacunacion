@@ -3,6 +3,8 @@ Vista de Stock
 """
 
 from datetime import date, datetime
+import sqlite3
+from tkinter import messagebox
 
 import customtkinter as ctk
 
@@ -13,10 +15,12 @@ from modelos.ampolla import (
 )
 from modelos.lote import crear_lote
 from modelos.stock import (
+    ajustar_stock_manual,
     listar_ampollas_detalle,
     listar_stock_por_vacunatorio,
     obtener_resumen_stock,
 )
+from modelos.lote import listar_lotes
 from modelos.vacuna import listar_vacunas
 from modelos.vacunatorio import listar_vacunatorios, obtener_vacunatorio_central
 from vistas import tema
@@ -112,7 +116,16 @@ class FrameStock(ctk.CTkFrame):
         self.selector_vacunatorio.set(self._vacunatorio_por_defecto(nombres_vacunatorios))
         self.selector_vacunatorio.pack(side="left", pady=8)
 
-        ctk.CTkButton(
+        tema.Boton(
+            barra_filtro,
+            text="Ajustar stock manualmente",
+            width=180,
+            height=30,
+            corner_radius=tema.RADIO,
+            command=self._abrir_ajuste_stock,
+        ).pack(side="right", padx=(0, 10), pady=8)
+
+        tema.Boton(
             barra_filtro,
             text="Actualizar",
             width=110,
@@ -325,6 +338,14 @@ class FrameStock(ctk.CTkFrame):
         nombre = self.selector_vacunatorio.get()
         return self.mapa_vacunatorios.get(nombre)
 
+    def _abrir_ajuste_stock(self):
+        modal = VentanaAjusteStock(
+            self,
+            self.usuario_logueado,
+            al_guardar=self._cargar_stock,
+        )
+        modal.grab_set()
+
     def _cargar_stock(self):
         id_vacunatorio = self._id_vacunatorio_seleccionado()
 
@@ -408,3 +429,154 @@ class FrameStock(ctk.CTkFrame):
                 alterna=i % 2 == 1,
                 color_texto=tema.ERROR if vencida else None,
             )
+
+
+class VentanaAjusteStock(ctk.CTkToplevel):
+    def __init__(self, master, usuario_logueado, al_guardar):
+        super().__init__(master)
+        self.usuario_logueado = usuario_logueado
+        self.al_guardar = al_guardar
+        self.vacunatorios = list(listar_vacunatorios())
+        self.vacunas = list(listar_vacunas())
+        self.lotes = list(listar_lotes())
+        self.mapa_vacunatorios = {
+            vacunatorio["nombre"]: vacunatorio["id_vacunatorio"]
+            for vacunatorio in self.vacunatorios
+        }
+        self.mapa_vacunas = {
+            vacuna["nombre"]: vacuna["id_vacuna"] for vacuna in self.vacunas
+        }
+        self.lotes_por_opcion = {}
+
+        self.title("Ajustar stock manualmente")
+        self.geometry("500x490")
+        self.resizable(False, False)
+        self._construir_formulario()
+
+    def _construir_formulario(self):
+        marco = ctk.CTkFrame(self, fg_color="transparent")
+        marco.pack(fill="both", expand=True, padx=24, pady=20)
+
+        ctk.CTkLabel(
+            marco,
+            text="Ajuste manual de dosis",
+            font=ctk.CTkFont(size=18, weight="bold"),
+        ).pack(anchor="w", pady=(0, 12))
+
+        ctk.CTkLabel(marco, text="Vacunatorio").pack(anchor="w")
+        opciones_vacunatorios = list(self.mapa_vacunatorios)
+        self.combo_vacunatorio = ctk.CTkComboBox(
+            marco, values=opciones_vacunatorios, state="readonly"
+        )
+        self.combo_vacunatorio.pack(fill="x", pady=(2, 10))
+        nombre_vacunatorio = next(
+            (
+                v["nombre"]
+                for v in self.vacunatorios
+                if self.usuario_logueado
+                and v["id_vacunatorio"] == self.usuario_logueado["id_vacunatorio"]
+            ),
+            opciones_vacunatorios[0] if opciones_vacunatorios else "",
+        )
+        self.combo_vacunatorio.set(nombre_vacunatorio)
+
+        ctk.CTkLabel(marco, text="Vacuna").pack(anchor="w")
+        self.combo_vacuna = ctk.CTkComboBox(
+            marco,
+            values=list(self.mapa_vacunas),
+            state="readonly",
+            command=self._actualizar_lotes,
+        )
+        self.combo_vacuna.pack(fill="x", pady=(2, 10))
+        self.combo_vacuna.set(self.vacunas[0]["nombre"] if self.vacunas else "")
+
+        ctk.CTkLabel(marco, text="Lote").pack(anchor="w")
+        self.combo_lote = ctk.CTkComboBox(
+            marco, values=[], state="readonly", width=420
+        )
+        self.combo_lote.pack(fill="x", pady=(2, 10))
+        self._actualizar_lotes(self.combo_vacuna.get())
+
+        ctk.CTkLabel(marco, text="Operación").pack(anchor="w")
+        self.combo_operacion = ctk.CTkOptionMenu(
+            marco, values=["Agregar dosis", "Quitar dosis"]
+        )
+        self.combo_operacion.pack(fill="x", pady=(2, 10))
+        self.combo_operacion.set("Agregar dosis")
+
+        ctk.CTkLabel(marco, text="Cantidad de dosis").pack(anchor="w")
+        self.entrada_dosis = ctk.CTkEntry(
+            marco, placeholder_text="Ingresá una cantidad entera mayor que cero"
+        )
+        self.entrada_dosis.pack(fill="x", pady=(2, 10))
+
+        ctk.CTkLabel(marco, text="Motivo obligatorio").pack(anchor="w")
+        self.entrada_motivo = ctk.CTkEntry(
+            marco, placeholder_text="Por ejemplo: corrección de inventario"
+        )
+        self.entrada_motivo.pack(fill="x", pady=(2, 14))
+
+        ctk.CTkLabel(
+            marco,
+            text=(
+                "Los ajustes quedan registrados con el usuario y el motivo. "
+                "Las dosis agregadas se distribuyen en ampollas del lote."
+            ),
+            justify="left",
+            wraplength=440,
+        ).pack(anchor="w", pady=(0, 12))
+
+        tema.Boton(
+            marco, text="Guardar ajuste", command=self._guardar
+        ).pack(fill="x")
+
+    def _actualizar_lotes(self, nombre_vacuna):
+        id_vacuna = self.mapa_vacunas.get(nombre_vacuna)
+        self.lotes_por_opcion = {
+            f"{lote['numero_lote']} · vence {lote['fecha_vencimiento']} · ID {lote['id_lote']}":
+                lote["id_lote"]
+            for lote in self.lotes
+            if lote["id_vacuna"] == id_vacuna
+        }
+        opciones = list(self.lotes_por_opcion)
+        self.combo_lote.configure(values=opciones)
+        self.combo_lote.set(opciones[0] if opciones else "")
+
+    def _guardar(self):
+        try:
+            id_vacunatorio = self.mapa_vacunatorios[self.combo_vacunatorio.get()]
+            id_lote = self.lotes_por_opcion[self.combo_lote.get()]
+            id_usuario = int(self.usuario_logueado["id_usuario"])
+            cantidad = int(self.entrada_dosis.get().strip())
+            if cantidad <= 0:
+                raise ValueError("La cantidad debe ser mayor que cero.")
+            delta = cantidad if self.combo_operacion.get() == "Agregar dosis" else -cantidad
+            if not self.entrada_motivo.get().strip():
+                raise ValueError("Ingresá el motivo del ajuste.")
+
+            if not messagebox.askyesno(
+                "Confirmar ajuste",
+                f"¿Confirmás el ajuste de {delta:+d} dosis?",
+                parent=self,
+            ):
+                return
+
+            total = ajustar_stock_manual(
+                id_vacunatorio=id_vacunatorio,
+                id_lote=id_lote,
+                dosis_delta=delta,
+                id_usuario=id_usuario,
+                motivo=self.entrada_motivo.get(),
+            )
+        except (KeyError, TypeError, ValueError, sqlite3.Error) as error:
+            messagebox.showerror("No se pudo ajustar el stock", str(error), parent=self)
+            return
+
+        self.al_guardar()
+        messagebox.showinfo(
+            "Ajuste guardado",
+            f"El ajuste fue registrado. El lote queda con {total} dosis "
+            "en el vacunatorio seleccionado.",
+            parent=self,
+        )
+        self.destroy()

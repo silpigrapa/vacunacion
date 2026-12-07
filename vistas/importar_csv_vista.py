@@ -20,6 +20,7 @@ from modelos.importador_csv import (
 )
 from modelos.vacuna import guardar_opciones_vacuna_csv
 from modelos.vacunatorio import crear_vacunatorio, listar_vacunatorios
+from vistas import tema
 
 
 class FrameImportarCSV(ctk.CTkFrame):
@@ -39,7 +40,7 @@ class FrameImportarCSV(ctk.CTkFrame):
         fila_archivo = ctk.CTkFrame(self, fg_color="transparent")
         fila_archivo.pack(fill="x", padx=10, pady=5)
 
-        self.boton_seleccionar = ctk.CTkButton(
+        self.boton_seleccionar = tema.Boton(
             fila_archivo, text="Seleccionar archivo CSV...",
             command=self._seleccionar_archivo
         )
@@ -54,13 +55,13 @@ class FrameImportarCSV(ctk.CTkFrame):
         fila_botones = ctk.CTkFrame(self, fg_color="transparent")
         fila_botones.pack(fill="x", padx=10, pady=(15, 5))
 
-        self.boton_detectar = ctk.CTkButton(
+        self.boton_detectar = tema.Boton(
             fila_botones, text="Detectar vacunatorios faltantes",
             command=self._detectar_faltantes, state="disabled"
         )
         self.boton_detectar.pack(side="left")
 
-        self.boton_importar = ctk.CTkButton(
+        self.boton_importar = tema.Boton(
             fila_botones, text="Importar", command=self._ejecutar_importacion,
             state="disabled"
         )
@@ -154,7 +155,7 @@ class FrameImportarCSV(ctk.CTkFrame):
             casilla.pack(anchor="w", pady=2, padx=5)
             self.casillas_faltantes[nombre] = casilla
 
-        ctk.CTkButton(
+        tema.Boton(
             self.marco_faltantes, text="Crear vacunatorios seleccionados",
             command=self._crear_vacunatorios_seleccionados,
         ).pack(anchor="w", pady=(5, 0))

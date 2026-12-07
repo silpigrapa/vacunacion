@@ -26,6 +26,33 @@ from modelos.stock import obtener_stock_por_vacunatorio
 from vistas.remito_pdf import generar_pdf_remito, guardar_pdf_generado
 
 
+def _abrir_archivo(ruta):
+    """Abre un archivo con la aplicación predeterminada del sistema."""
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(ruta)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", ruta])
+        else:
+            subprocess.Popen(["xdg-open", ruta])
+    except Exception as e:
+        messagebox.showwarning("Atención", f"No se pudo abrir el PDF automáticamente:\n{e}")
+
+
+def _generar_pdf_remito(id_transferencia):
+    """
+    Genera el PDF del remito y devuelve su ruta. Si falla, muestra una
+    advertencia y devuelve None (la transferencia ya quedó guardada).
+    """
+    try:
+        from modelos.remito_pdf import generar_remito_pdf
+
+        return generar_remito_pdf(id_transferencia)
+    except Exception as e:
+        messagebox.showwarning("Atención", f"No se pudo generar el PDF del remito:\n{e}")
+    return None
+
+
 class VistaTransferencias(ctk.CTkFrame):
     def __init__(self, parent, usuario_logueado):
         super().__init__(parent)
@@ -56,6 +83,13 @@ class VistaTransferencias(ctk.CTkFrame):
             command=self._abrir_modal_nueva_transferencia
         )
         btn_nueva.pack(side="right")
+
+        btn_pdf = ctk.CTkButton(
+            frame_cabecera,
+            text="Generar PDF del remito seleccionado",
+            command=self._generar_pdf_seleccionado
+        )
+        btn_pdf.pack(side="right", padx=(0, 10))
 
         # 2. Tabla Principal: Cabeceras de Remito
         frame_tabla_remitos = ctk.CTkFrame(self)
@@ -357,6 +391,17 @@ class VistaTransferencias(ctk.CTkFrame):
             f"El archivo quedó guardado en:\n{ruta_guardada}",
             parent=self,
         )
+
+    def _generar_pdf_seleccionado(self):
+        seleccion = self.tabla_remitos.selection()
+        if not seleccion:
+            messagebox.showwarning("Atención", "Seleccioná un remito de la tabla.")
+            return
+
+        id_transferencia = self.tabla_remitos.item(seleccion[0])["values"][0]
+        ruta = _generar_pdf_remito(id_transferencia)
+        if ruta:
+            _abrir_archivo(ruta)
 
     def _abrir_modal_nueva_transferencia(self):
         modal = VentanaNuevaTransferencia(self, self.usuario_logueado)

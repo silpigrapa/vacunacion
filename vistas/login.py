@@ -5,6 +5,7 @@ Pantalla de login del Sistema de Vacunación.
 
 import customtkinter as ctk
 from modelos.usuario import validar_login
+from vistas import tema
 
 
 class FrameLogin(ctk.CTkFrame):
@@ -42,7 +43,7 @@ class FrameLogin(ctk.CTkFrame):
         self.etiqueta_error = ctk.CTkLabel(contenedor, text="", text_color="red")
         self.etiqueta_error.pack(pady=(0, 5))
 
-        boton_ingresar = ctk.CTkButton(
+        boton_ingresar = tema.Boton(
             contenedor, text="Ingresar", command=self._intentar_login
         )
         boton_ingresar.pack(pady=15, padx=20, fill="x")

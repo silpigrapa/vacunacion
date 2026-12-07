@@ -15,6 +15,7 @@ TABLAS_AUDITADAS = {
     "AMPOLLA": "id_ampolla",
     "TRANSFERENCIA": "id_transferencia",
     "TRANSFERENCIA_DETALLE": "id_transferencia || ':' || id_ampolla",
+    "AJUSTE_STOCK": "id_ajuste",
     "APLICACION": "id_aplicacion",
     "OPCION_VACUNA_CSV": "nombre",
     "UMBRAL_STOCK": "id_vacuna",

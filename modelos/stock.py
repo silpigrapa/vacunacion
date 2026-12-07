@@ -8,6 +8,157 @@ from database.conexion import obtener_conexion
 from datetime import datetime
 
 
+def ajustar_stock_manual(
+    id_vacunatorio: int,
+    id_lote: int,
+    dosis_delta: int,
+    id_usuario: int,
+    motivo: str,
+):
+    """Ajusta dosis de un lote en un vacunatorio y registra quién y por qué."""
+    id_vacunatorio = int(id_vacunatorio)
+    id_lote = int(id_lote)
+    id_usuario = int(id_usuario)
+    dosis_delta = int(dosis_delta)
+    motivo = motivo.strip()
+
+    if dosis_delta == 0:
+        raise ValueError("El ajuste debe ser distinto de cero.")
+    if not motivo:
+        raise ValueError("Ingresá el motivo del ajuste.")
+
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT l.fecha_vencimiento, l.cantidad_ampollas,
+                   v.dosis_por_ampolla
+            FROM LOTE l
+            JOIN VACUNA v ON v.id_vacuna = l.id_vacuna
+            WHERE l.id_lote = ?
+            """,
+            (id_lote,),
+        )
+        lote = cursor.fetchone()
+        if lote is None:
+            raise ValueError("El lote seleccionado no existe.")
+
+        cursor.execute(
+            """
+            SELECT COALESCE(SUM(dosis_disponibles), 0) AS dosis
+            FROM AMPOLLA
+            WHERE id_lote = ? AND id_vacunatorio_actual = ?
+            """,
+            (id_lote, id_vacunatorio),
+        )
+        dosis_antes = cursor.fetchone()["dosis"]
+        dosis_despues = dosis_antes + dosis_delta
+        fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        if dosis_delta > 0:
+            if lote["fecha_vencimiento"] < datetime.now().date().isoformat():
+                raise ValueError("No se puede agregar stock a un lote vencido.")
+
+            capacidad = int(lote["dosis_por_ampolla"])
+            if capacidad <= 0:
+                raise ValueError(
+                    "La capacidad de dosis por ampolla debe ser mayor que cero."
+                )
+            ampollas_nuevas = 0
+            dosis_restantes = dosis_delta
+            while dosis_restantes:
+                dosis_ampolla = min(capacidad, dosis_restantes)
+                fecha_apertura = fecha_actual if dosis_ampolla < capacidad else None
+                cursor.execute(
+                    """
+                    INSERT INTO AMPOLLA (
+                        fecha_apertura, dosis_disponibles, id_lote,
+                        id_vacunatorio_actual
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        fecha_apertura,
+                        dosis_ampolla,
+                        id_lote,
+                        id_vacunatorio,
+                    ),
+                )
+                ampollas_nuevas += 1
+                dosis_restantes -= dosis_ampolla
+
+            cursor.execute(
+                """
+                UPDATE LOTE
+                SET cantidad_ampollas = cantidad_ampollas + ?
+                WHERE id_lote = ?
+                """,
+                (ampollas_nuevas, id_lote),
+            )
+        else:
+            dosis_a_quitar = abs(dosis_delta)
+            if dosis_antes < dosis_a_quitar:
+                raise ValueError(
+                    f"No hay suficientes dosis para quitar. Disponibles: {dosis_antes}."
+                )
+
+            cursor.execute(
+                """
+                SELECT id_ampolla, dosis_disponibles, fecha_apertura
+                FROM AMPOLLA
+                WHERE id_lote = ?
+                  AND id_vacunatorio_actual = ?
+                  AND dosis_disponibles > 0
+                ORDER BY id_ampolla
+                """,
+                (id_lote, id_vacunatorio),
+            )
+            ampollas = cursor.fetchall()
+            for ampolla in ampollas:
+                if dosis_a_quitar == 0:
+                    break
+                a_quitar = min(dosis_a_quitar, ampolla["dosis_disponibles"])
+                nuevas_dosis = ampolla["dosis_disponibles"] - a_quitar
+                fecha_apertura = ampolla["fecha_apertura"]
+                if nuevas_dosis and fecha_apertura is None:
+                    fecha_apertura = fecha_actual
+                cursor.execute(
+                    """
+                    UPDATE AMPOLLA
+                    SET dosis_disponibles = ?, fecha_apertura = ?
+                    WHERE id_ampolla = ?
+                    """,
+                    (nuevas_dosis, fecha_apertura, ampolla["id_ampolla"]),
+                )
+                dosis_a_quitar -= a_quitar
+
+        cursor.execute(
+            """
+            INSERT INTO AJUSTE_STOCK (
+                fecha, id_vacunatorio, id_lote, id_usuario,
+                dosis_ajustadas, dosis_antes, dosis_despues, motivo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                fecha_actual,
+                id_vacunatorio,
+                id_lote,
+                id_usuario,
+                dosis_delta,
+                dosis_antes,
+                dosis_despues,
+                motivo,
+            ),
+        )
+        conexion.commit()
+        return dosis_despues
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        conexion.close()
+
+
 def obtener_stock_por_vacunatorio(id_vacunatorio: int = None):
     """
     Devuelve el inventario detallado de ampollas.

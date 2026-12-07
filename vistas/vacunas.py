@@ -62,8 +62,9 @@ class VentanaCalendario(ctk.CTkToplevel):
         cabecera = ctk.CTkFrame(self, fg_color=tema.OSCURO, corner_radius=0)
         cabecera.pack(fill="x")
 
-        ctk.CTkButton(
+        tema.Boton(
             cabecera, text="◀", width=32, height=28,
+            compacto=(44, 40),
             fg_color="transparent", hover_color=tema.HOVER,
             command=self._mes_anterior,
         ).pack(side="left", padx=4, pady=4)
@@ -87,8 +88,9 @@ class VentanaCalendario(ctk.CTkToplevel):
         )
         self.menu_anio.pack(side="left")
 
-        ctk.CTkButton(
+        tema.Boton(
             cabecera, text="▶", width=32, height=28,
+            compacto=(44, 40),
             fg_color="transparent", hover_color=tema.HOVER,
             command=self._mes_siguiente,
         ).pack(side="right", padx=4, pady=4)
@@ -142,11 +144,12 @@ class VentanaCalendario(ctk.CTkToplevel):
                 if dia == 0:
                     continue
                 es_hoy = dia == hoy.day and self.mes == hoy.month and self.anio == hoy.year
-                ctk.CTkButton(
+                tema.Boton(
                     self.marco_dias,
                     text=str(dia),
                     width=34,
                     height=30,
+                    compacto=(44, 40),
                     corner_radius=tema.RADIO,
                     fg_color=tema.PRINCIPAL if es_hoy else "transparent",
                     text_color="white" if es_hoy else tema.TEXTO,
@@ -336,7 +339,7 @@ class FrameVacunas(ctk.CTkFrame):
         )
         self.etiqueta_mensaje.pack(side="left", fill="x", expand=True)
 
-        ctk.CTkButton(
+        tema.Boton(
             acciones,
             text="Limpiar",
             width=110,
@@ -348,7 +351,7 @@ class FrameVacunas(ctk.CTkFrame):
             command=self._limpiar_formulario,
         ).pack(side="right", padx=(8, 0))
 
-        ctk.CTkButton(
+        tema.Boton(
             acciones,
             text="Guardar llegada",
             width=160,
@@ -501,7 +504,7 @@ class FrameVacunas(ctk.CTkFrame):
         )
         self.etiqueta_resumen.pack(side="left")
 
-        ctk.CTkButton(
+        tema.Boton(
             barra,
             text="Actualizar",
             width=110,

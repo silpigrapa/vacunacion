@@ -33,8 +33,8 @@ class App(ctk.CTk):
         self._cambiar_frame(frame)
 
     def mostrar_principal(self, usuario_logueado):
+        self.geometry("1000x600")
         self.resizable(True, True)
-        self.geometry("900x560")
         frame = FramePrincipal(self, usuario_logueado)
         self._cambiar_frame(frame)
 

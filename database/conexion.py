@@ -99,6 +99,25 @@ def inicializar_base_de_datos():
     else:
         print(f"Base de datos ya existente en: {RUTA_BD}")
 
+    conexion.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS AJUSTE_STOCK (
+            id_ajuste INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha TEXT NOT NULL,
+            id_vacunatorio INTEGER NOT NULL,
+            id_lote INTEGER NOT NULL,
+            id_usuario INTEGER NOT NULL,
+            dosis_ajustadas INTEGER NOT NULL CHECK (dosis_ajustadas <> 0),
+            dosis_antes INTEGER NOT NULL CHECK (dosis_antes >= 0),
+            dosis_despues INTEGER NOT NULL CHECK (dosis_despues >= 0),
+            motivo TEXT NOT NULL CHECK (length(trim(motivo)) > 0),
+            FOREIGN KEY (id_vacunatorio) REFERENCES VACUNATORIO(id_vacunatorio),
+            FOREIGN KEY (id_lote) REFERENCES LOTE(id_lote),
+            FOREIGN KEY (id_usuario) REFERENCES USUARIO(id_usuario)
+        );
+        """
+    )
+
     conexion.execute(
         """
         CREATE TABLE IF NOT EXISTS OPCION_VACUNA_CSV (

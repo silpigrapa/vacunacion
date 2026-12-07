@@ -99,11 +99,11 @@ class FrameNotificaciones(ctk.CTkFrame):
             font=ctk.CTkFont(size=18, weight="bold"),
             text_color=tema.OSCURO,
         ).pack(side="left", padx=4)
-        ctk.CTkButton(
+        tema.Boton(
             fila, text="Actualizar", width=100, height=28, corner_radius=tema.RADIO,
             fg_color=tema.OSCURO, hover_color=tema.HOVER, command=self._cargar,
         ).pack(side="right", padx=(6, 4))
-        ctk.CTkButton(
+        tema.Boton(
             fila, text="Ocultar", width=80, height=28, corner_radius=tema.RADIO,
             fg_color=tema.CLARO, hover_color=tema.SUAVE, text_color=tema.OSCURO,
             border_width=1, border_color=tema.BORDE,
@@ -111,7 +111,7 @@ class FrameNotificaciones(ctk.CTkFrame):
         ).pack(side="right")
 
     def _boton_alternar_notificaciones(self, texto):
-        ctk.CTkButton(
+        tema.Boton(
             self.cuerpo, text=texto, height=30, corner_radius=tema.RADIO,
             fg_color=tema.PRINCIPAL, hover_color=tema.HOVER,
             command=self._alternar_notificaciones,
@@ -250,7 +250,7 @@ class FrameNotificaciones(ctk.CTkFrame):
     def _seccion_configuracion(self, todas):
         fila_boton = ctk.CTkFrame(self.cuerpo, fg_color="transparent")
         fila_boton.pack(fill="x", pady=(14, 4))
-        ctk.CTkButton(
+        tema.Boton(
             fila_boton,
             text=(
                 "▾ Ocultar umbrales de todas las vacunas"
@@ -286,8 +286,9 @@ class FrameNotificaciones(ctk.CTkFrame):
             text_color=tema.TEXTO,
         ).pack(side="left", padx=10, pady=6)
 
-        boton = ctk.CTkButton(
-            marco, text="Guardar", width=70, height=28, corner_radius=tema.RADIO,
+        boton = tema.Boton(
+            marco, compacto=True,
+            text="Guardar", width=70, height=28, corner_radius=tema.RADIO,
             fg_color=tema.PRINCIPAL, hover_color=tema.HOVER,
         )
         boton.pack(side="right", padx=(4, 10), pady=6)

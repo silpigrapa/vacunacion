@@ -53,8 +53,13 @@ separado las ampollas y las dosis vigentes) y ver el detalle de las ampollas,
 su lote, vencimiento, dosis restantes y estado. Los totales de stock disponible
 no cuentan lotes vencidos; estos siguen apareciendo como vencidos en el detalle.
 
-La pantalla de stock es de consulta. Para registrar una llegada usá
-**Vacunas**; para mover ampollas entre vacunatorios usá **Transferencias**.
+Para corregir existencias, presioná **Ajustar stock manualmente**, seleccioná
+el vacunatorio, la vacuna y el lote, indicá si querés agregar o quitar dosis,
+la cantidad y el motivo. El sistema distribuye las dosis agregadas en nuevas
+ampollas del lote, no permite agregar a lotes vencidos ni quitar más dosis de
+las disponibles, y registra el usuario, la fecha y el motivo del ajuste. Para
+registrar una llegada completa seguí usando **Vacunas**; para mover ampollas
+entre vacunatorios usá **Transferencias**.
 
 ## Administrar vacunatorios
 
@@ -91,12 +96,27 @@ habitual.
 En **Transferencias**, presioná **Nueva Transferencia (Emitir Remito)**.
 Completá el número de remito, elegí el vacunatorio de destino, seleccioná las
 ampollas vigentes con dosis disponibles para enviar y, si hace falta, agregá
-observaciones. Las ampollas vencidas o agotadas no se pueden transferir.
-Presioná **Emitir Remito y Transferir** para confirmar el movimiento.
+observaciones. Las ampollas vencidas o agotadas no se pueden transferir. Presioná
+**Emitir Remito y Transferir** para generar el PDF y elegir si confirmás o
+cancelás.
 
 La tabla superior muestra los remitos relacionados con el vacunatorio de la
 persona que inició sesión. Seleccioná un remito para ver abajo las ampollas
 incluidas, sus lotes, vencimientos, dosis y estado.
+
+Al preparar una transferencia se genera automáticamente el PDF del remito y
+se ofrecen **Imprimir** y **Cancelar**. Elegir **Imprimir** confirma la
+transferencia: la registra, guarda el archivo en `database/remitos/` y lo abre
+en el visor de documentos; desde el visor, elegí **Imprimir**. Las dos páginas
+están identificadas como Original y Duplicado. Elegir **Cancelar** anula tanto
+la impresión como la transferencia: no se registra el movimiento y se descarta
+el PDF temporal.
+
+También podés seleccionar un remito ya emitido y presionar **Imprimir remito**
+para volver a generar, guardar e imprimir el PDF. Los PDF se guardan como
+archivos separados de SQLite; la copia de seguridad automática incluye solo la
+base de datos. Para conservar los remitos al respaldar el sistema, copiá también
+la carpeta `database/remitos/`.
 
 ## Crear una copia de seguridad
 
