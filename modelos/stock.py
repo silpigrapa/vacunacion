@@ -291,7 +291,27 @@ def descontar_dosis_ampolla(id_ampolla: int, dosis_a_descontar: int = 1):
 
 
 # --- ALIAS DE COMPATIBILIDAD ---
-def listar_ampollas_detalle(id_vacunatorio: int = None):
+def contar_ampollas_detalle(id_vacunatorio: int = None):
+    conexion = obtener_conexion()
+    try:
+        cursor = conexion.cursor()
+        sql = "SELECT COUNT(*) FROM AMPOLLA WHERE dosis_disponibles > 0"
+        parametros = []
+        if id_vacunatorio is not None:
+            sql += " AND id_vacunatorio_actual = ?"
+            parametros.append(id_vacunatorio)
+
+        cursor.execute(sql, parametros)
+        return cursor.fetchone()[0]
+    finally:
+        conexion.close()
+
+
+def listar_ampollas_detalle(
+    id_vacunatorio: int = None,
+    limite: int = None,
+    desplazamiento: int = 0,
+):
     conexion = obtener_conexion()
     try:
         cursor = conexion.cursor()
@@ -316,6 +336,11 @@ def listar_ampollas_detalle(id_vacunatorio: int = None):
             parametros.append(id_vacunatorio)
 
         sql += " ORDER BY l.fecha_vencimiento ASC, a.id_ampolla ASC"
+        if limite is not None:
+            if limite <= 0 or desplazamiento < 0:
+                raise ValueError("El límite debe ser positivo y el desplazamiento no negativo.")
+            sql += " LIMIT ? OFFSET ?"
+            parametros.extend((limite, desplazamiento))
         cursor.execute(sql, parametros)
         return cursor.fetchall()
     finally:

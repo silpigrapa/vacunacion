@@ -16,6 +16,7 @@ from modelos.ampolla import (
 from modelos.lote import crear_lote
 from modelos.stock import (
     ajustar_stock_manual,
+    contar_ampollas_detalle,
     listar_ampollas_detalle,
     listar_stock_por_vacunatorio,
     obtener_resumen_stock,
@@ -27,9 +28,14 @@ from vistas import tema
 
 
 class FrameStock(ctk.CTkFrame):
+    TAMANO_PAGINA_DETALLE = 50
+
     def __init__(self, master, usuario_logueado=None):
         super().__init__(master, fg_color="transparent")
         self.usuario_logueado = usuario_logueado
+        self.pagina_detalle = 0
+        self.total_paginas_detalle = 1
+        self.total_ampollas_detalle = 0
         self.vacunas = list(listar_vacunas())
         self.vacunatorios = list(listar_vacunatorios())
         self.mapa_vacunatorios = {v["nombre"]: v["id_vacunatorio"] for v in self.vacunatorios}
@@ -175,6 +181,31 @@ class FrameStock(ctk.CTkFrame):
 
         self.lista_detalle = ctk.CTkScrollableFrame(self.tab_detalle, fg_color="transparent")
         self.lista_detalle.pack(fill="both", expand=True, padx=4, pady=4)
+
+        self.marco_paginacion_detalle = ctk.CTkFrame(
+            self.tab_detalle,
+            fg_color="transparent",
+        )
+        self.marco_paginacion_detalle.pack(fill="x", padx=8, pady=(0, 8))
+        self.boton_pagina_anterior = ctk.CTkButton(
+            self.marco_paginacion_detalle,
+            text="Anterior",
+            width=100,
+            command=lambda: self._cambiar_pagina_detalle(-1),
+        )
+        self.boton_pagina_anterior.pack(side="left")
+        self.etiqueta_paginacion_detalle = ctk.CTkLabel(
+            self.marco_paginacion_detalle,
+            text="",
+        )
+        self.etiqueta_paginacion_detalle.pack(side="left", expand=True)
+        self.boton_pagina_siguiente = ctk.CTkButton(
+            self.marco_paginacion_detalle,
+            text="Siguiente",
+            width=100,
+            command=lambda: self._cambiar_pagina_detalle(1),
+        )
+        self.boton_pagina_siguiente.pack(side="right")
 
         self._refrescar_comparativa()
 
@@ -346,7 +377,30 @@ class FrameStock(ctk.CTkFrame):
         )
         modal.grab_set()
 
-    def _cargar_stock(self):
+    def _cambiar_pagina_detalle(self, desplazamiento):
+        self._cargar_stock(self.pagina_detalle + desplazamiento)
+
+    def _actualizar_paginacion_detalle(self):
+        if self.total_ampollas_detalle == 0:
+            texto = "No hay ampollas con stock para este filtro."
+        else:
+            texto = (
+                f"Página {self.pagina_detalle + 1} de {self.total_paginas_detalle}"
+                f" · {self.total_ampollas_detalle} ampollas"
+            )
+        self.etiqueta_paginacion_detalle.configure(text=texto)
+        self.boton_pagina_anterior.configure(
+            state="normal" if self.pagina_detalle > 0 else "disabled"
+        )
+        self.boton_pagina_siguiente.configure(
+            state=(
+                "normal"
+                if self.pagina_detalle + 1 < self.total_paginas_detalle
+                else "disabled"
+            )
+        )
+
+    def _cargar_stock(self, pagina=0):
         id_vacunatorio = self._id_vacunatorio_seleccionado()
 
         resumen_numerico = obtener_resumen_stock(id_vacunatorio)
@@ -392,7 +446,21 @@ class FrameStock(ctk.CTkFrame):
                 )
 
         self._limpiar_contenedor(self.lista_detalle)
-        ampollas = listar_ampollas_detalle(id_vacunatorio=id_vacunatorio)
+        self.total_ampollas_detalle = contar_ampollas_detalle(
+            id_vacunatorio=id_vacunatorio
+        )
+        tamano_pagina = self.TAMANO_PAGINA_DETALLE
+        self.total_paginas_detalle = max(
+            1,
+            (self.total_ampollas_detalle + tamano_pagina - 1) // tamano_pagina,
+        )
+        self.pagina_detalle = min(max(pagina, 0), self.total_paginas_detalle - 1)
+        ampollas = listar_ampollas_detalle(
+            id_vacunatorio=id_vacunatorio,
+            limite=tamano_pagina,
+            desplazamiento=self.pagina_detalle * tamano_pagina,
+        )
+        self._actualizar_paginacion_detalle()
         if not ampollas:
             self._vacio(self.lista_detalle, "No hay ampollas con stock para este filtro.")
             return

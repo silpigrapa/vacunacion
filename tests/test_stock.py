@@ -6,7 +6,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from modelos.ampolla import obtener_stock_por_vacunatorio
-from modelos.stock import obtener_resumen_stock, listar_stock_por_vacunatorio
+from modelos.stock import (
+    contar_ampollas_detalle,
+    listar_ampollas_detalle,
+    listar_stock_por_vacunatorio,
+    obtener_resumen_stock,
+)
 
 
 def conectar_a(ruta):
@@ -122,6 +127,19 @@ class PruebasStockPorVacunatorio(unittest.TestCase):
         self.assertEqual(por_centro["Central"]["dosis_disponibles"], 7)
         self.assertEqual(por_centro["Sucursal"]["ampollas_disponibles"], 1)
         self.assertEqual(por_centro["Sucursal"]["dosis_disponibles"], 2)
+
+    def test_detalle_de_ampollas_admite_paginacion_y_filtro(self):
+        total = contar_ampollas_detalle(1)
+        primera_pagina = listar_ampollas_detalle(1, limite=1, desplazamiento=0)
+        segunda_pagina = listar_ampollas_detalle(1, limite=1, desplazamiento=1)
+
+        self.assertEqual(total, 3)
+        self.assertEqual(len(primera_pagina), 1)
+        self.assertEqual(len(segunda_pagina), 1)
+        self.assertNotEqual(
+            primera_pagina[0]["id_ampolla"],
+            segunda_pagina[0]["id_ampolla"],
+        )
 
 
 if __name__ == "__main__":
