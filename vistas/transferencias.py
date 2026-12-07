@@ -4,9 +4,18 @@ Permite emitir remitos de envío seleccionando vacunatorio de origen y destino,
 y consultar el detalle de transferencias realizadas.
 """
 
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
 import customtkinter as ctk
 from tkinter import ttk, messagebox
-from database.conexion import obtener_conexion
+from reportlab.platypus.doctemplate import LayoutError
+from database.conexion import RUTA_BD, obtener_conexion
+from vistas import tema
 from modelos.transferencia import (
     listar_transferencias,
     obtener_detalle_transferencia,
@@ -14,6 +23,7 @@ from modelos.transferencia import (
 )
 from modelos.vacunatorio import listar_vacunatorios
 from modelos.stock import obtener_stock_por_vacunatorio
+from vistas.remito_pdf import generar_pdf_remito, guardar_pdf_generado
 
 
 class VistaTransferencias(ctk.CTkFrame):
@@ -40,7 +50,7 @@ class VistaTransferencias(ctk.CTkFrame):
             font=ctk.CTkFont(size=18, weight="bold")
         ).pack(side="left")
 
-        btn_nueva = ctk.CTkButton(
+        btn_nueva = tema.Boton(
             frame_cabecera,
             text="+ Nueva Transferencia (Emitir Remito)",
             command=self._abrir_modal_nueva_transferencia
@@ -87,13 +97,22 @@ class VistaTransferencias(ctk.CTkFrame):
         frame_tabla_detalle = ctk.CTkFrame(self)
         frame_tabla_detalle.grid(row=2, column=0, padx=15, pady=(0, 15), sticky="nsew")
         frame_tabla_detalle.grid_columnconfigure(0, weight=1)
-        frame_tabla_detalle.grid_rowconfigure(1, weight=1)
+        frame_tabla_detalle.grid_rowconfigure(2, weight=1)
 
         ctk.CTkLabel(
             frame_tabla_detalle,
             text="Detalle de Ampollas Incluidas en el Remito Seleccionado:",
             font=ctk.CTkFont(size=13, weight="bold")
-        ).grid(row=0, column=0, sticky="w", padx=10, pady=(5, 0))
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=(5, 0))
+
+        self.btn_imprimir = tema.Boton(
+            frame_tabla_detalle,
+            text="Imprimir remito",
+            command=self._imprimir_remito,
+            state="disabled",
+            width=220,
+        )
+        self.btn_imprimir.grid(row=1, column=0, sticky="e", padx=10, pady=(5, 0))
 
         cols_det = ("id_ampolla", "vacuna", "lote", "vencimiento", "cantidad", "dosis", "estado")
         self.tabla_detalle = ttk.Treeview(
@@ -119,10 +138,11 @@ class VistaTransferencias(ctk.CTkFrame):
         scroll_det = ttk.Scrollbar(frame_tabla_detalle, orient="vertical", command=self.tabla_detalle.yview)
         self.tabla_detalle.configure(yscrollcommand=scroll_det.set)
 
-        self.tabla_detalle.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=5)
-        scroll_det.grid(row=1, column=1, sticky="ns", padx=(0, 10), pady=5)
+        self.tabla_detalle.grid(row=2, column=0, sticky="nsew", padx=(10, 0), pady=5)
+        scroll_det.grid(row=2, column=1, sticky="ns", padx=(0, 10), pady=5)
 
     def cargar_transferencias(self):
+        self.btn_imprimir.configure(state="disabled")
         for item in self.tabla_remitos.get_children():
             self.tabla_remitos.delete(item)
 
@@ -161,6 +181,8 @@ class VistaTransferencias(ctk.CTkFrame):
         item = self.tabla_remitos.item(seleccion[0])
         id_transferencia = item["values"][0]
 
+        self.btn_imprimir.configure(state="normal")
+
         detalles = obtener_detalle_transferencia(id_transferencia)
         for d in detalles:
             estado_ampolla = "Abierta" if d["fecha_apertura"] else "Cerrada"
@@ -177,6 +199,164 @@ class VistaTransferencias(ctk.CTkFrame):
                     estado_ampolla,
                 )
             )
+
+    def _imprimir_remito(self):
+        seleccion = self.tabla_remitos.selection()
+        if not seleccion:
+            return
+
+        valores = self.tabla_remitos.item(seleccion[0])["values"]
+        id_transferencia = int(valores[0])
+        self._generar_y_ofrecer_impresion(
+            id_transferencia,
+            {
+                "numero": valores[1],
+                "fecha": valores[2],
+                "origen": valores[3],
+                "destino": valores[4],
+                "emisor": valores[5],
+                "observaciones": valores[6],
+            },
+        )
+
+    def _preguntar_impresion_remito(
+        self,
+        carpeta_remitos,
+        parent=None,
+        confirmar_transferencia=False,
+    ):
+        padre_dialogo = parent or self
+        dialogo = ctk.CTkToplevel(padre_dialogo)
+        dialogo.title("Remito generado")
+        dialogo.geometry("440x190")
+        dialogo.resizable(False, False)
+        dialogo.transient(padre_dialogo.winfo_toplevel())
+        resultado = {"imprimir": False}
+        if confirmar_transferencia:
+            texto = (
+                "Se generó el PDF con Original y Duplicado.\n"
+                "Imprimir confirma la transferencia y guarda el archivo en:\n"
+                f"{carpeta_remitos}\n"
+                "Cancelar anula la transferencia y descarta el PDF."
+            )
+        else:
+            texto = (
+                "Se generó el PDF con Original y Duplicado.\n"
+                "Al imprimir, se guardará en:\n"
+                f"{carpeta_remitos}"
+            )
+
+        ctk.CTkLabel(
+            dialogo,
+            text=texto,
+            wraplength=400,
+            justify="center",
+        ).pack(fill="both", expand=True, padx=20, pady=(20, 10))
+
+        acciones = ctk.CTkFrame(dialogo, fg_color="transparent")
+        acciones.pack(fill="x", padx=20, pady=(0, 15))
+
+        def cerrar(imprimir):
+            resultado["imprimir"] = imprimir
+            dialogo.destroy()
+
+        tema.Boton(
+            acciones,
+            text="Cancelar",
+            command=lambda: cerrar(False),
+        ).pack(side="right", padx=(5, 0))
+        tema.Boton(
+            acciones,
+            text="Imprimir",
+            command=lambda: cerrar(True),
+        ).pack(side="right")
+        dialogo.protocol("WM_DELETE_WINDOW", lambda: cerrar(False))
+        dialogo.grab_set()
+        dialogo.wait_window()
+        return resultado["imprimir"]
+
+    def _generar_y_ofrecer_impresion(self, id_transferencia, datos):
+        ruta_temporal = None
+        try:
+            detalles = obtener_detalle_transferencia(id_transferencia)
+            archivo = tempfile.NamedTemporaryFile(
+                mode="wb",
+                suffix=".pdf",
+                prefix=f"remito_{id_transferencia}_",
+                delete=False,
+            )
+            archivo.close()
+            ruta_temporal = Path(archivo.name)
+            generar_pdf_remito(ruta_temporal, datos, detalles)
+        except (
+            OSError,
+            KeyError,
+            TypeError,
+            ValueError,
+            sqlite3.Error,
+            LayoutError,
+        ) as error:
+            if ruta_temporal is not None:
+                ruta_temporal.unlink(missing_ok=True)
+            messagebox.showerror(
+                "No se pudo generar el PDF",
+                "La transferencia quedó registrada, pero no se pudo generar "
+                f"el remito:\n{error}",
+                parent=self,
+            )
+            return
+
+        carpeta_remitos = Path(RUTA_BD).parent / "remitos"
+        if not self._preguntar_impresion_remito(carpeta_remitos):
+            ruta_temporal.unlink(missing_ok=True)
+            return
+
+        ruta_guardada = None
+        try:
+            numero_seguro = "".join(
+                caracter if caracter.isalnum() or caracter in "-_." else "_"
+                for caracter in str(datos["numero"])
+            )
+            ruta_guardada = (
+                carpeta_remitos
+                / f"remito_{id_transferencia}_{numero_seguro}.pdf"
+            )
+            guardar_pdf_generado(ruta_temporal, ruta_guardada)
+
+            if sys.platform == "win32":
+                os.startfile(ruta_guardada)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(ruta_guardada)])
+            else:
+                subprocess.Popen(["xdg-open", str(ruta_guardada)])
+        except (
+            OSError,
+            RuntimeError,
+            ValueError,
+            KeyError,
+            sqlite3.Error,
+        ) as error:
+            if ruta_guardada is not None and ruta_guardada.exists():
+                detalle_archivo = f"\n\nEl PDF quedó guardado en:\n{ruta_guardada}"
+            else:
+                detalle_archivo = ""
+            messagebox.showerror(
+                "No se pudo abrir el PDF para imprimir",
+                f"{error}{detalle_archivo}\n\n"
+                "Podés volver a intentarlo o guardar el PDF con la opción de respaldo.",
+                parent=self,
+            )
+            return
+        finally:
+            ruta_temporal.unlink(missing_ok=True)
+
+        messagebox.showinfo(
+            "PDF listo para imprimir",
+            "Se abrió el PDF de dos páginas (Original y Duplicado) con el visor "
+            "de documentos. Desde ese visor, elegí Imprimir.\n\n"
+            f"El archivo quedó guardado en:\n{ruta_guardada}",
+            parent=self,
+        )
 
     def _abrir_modal_nueva_transferencia(self):
         modal = VentanaNuevaTransferencia(self, self.usuario_logueado)
@@ -279,7 +459,7 @@ class VentanaNuevaTransferencia(ctk.CTkToplevel):
         self.txt_obs.pack(fill="x", padx=20)
 
         # Botón Guardar
-        btn_guardar = ctk.CTkButton(
+        btn_guardar = tema.Boton(
             self, text="Emitir Remito y Transferir Stock", command=self._guardar
         )
         btn_guardar.pack(pady=15, padx=20, fill="x")
@@ -366,9 +546,83 @@ class VentanaNuevaTransferencia(ctk.CTkToplevel):
             return
 
         fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ampollas_seleccionadas = {id_amp for id_amp, _ in ampollas_a_enviar}
+        stock_origen = obtener_stock_por_vacunatorio(
+            id_vacunatorio=vac_origen["id_vacunatorio"]
+        )
+        detalles_por_id = {
+            int(ampolla["id_ampolla"]): ampolla
+            for ampolla in stock_origen
+            if int(ampolla["id_ampolla"]) in ampollas_seleccionadas
+        }
+        if ampollas_seleccionadas != set(detalles_por_id):
+            messagebox.showerror(
+                "Stock actualizado",
+                "Una o más ampollas ya no están disponibles en el origen. "
+                "No se registró la transferencia; actualizá la selección e "
+                "intentá nuevamente.",
+                parent=self,
+            )
+            return
+
+        detalles_remito = [
+            {
+                "vacuna_nombre": detalle["vacuna_nombre"],
+                "numero_lote": detalle["numero_lote"],
+                "fecha_vencimiento": detalle["fecha_vencimiento"],
+                "cantidad": 1,
+            }
+            for detalle in detalles_por_id.values()
+        ]
+        datos_remito = {
+            "numero": num_remito,
+            "fecha": fecha_actual,
+            "origen": origen_nombre,
+            "destino": destino_nombre,
+            "emisor": (
+                f"{self.usuario_logueado['nombre']} "
+                f"{self.usuario_logueado['apellido']}"
+            ),
+            "observaciones": obs or "-",
+        }
+        ruta_temporal = None
+        try:
+            archivo = tempfile.NamedTemporaryFile(
+                mode="wb",
+                suffix=".pdf",
+                prefix="remito_nuevo_",
+                delete=False,
+            )
+            archivo.close()
+            ruta_temporal = Path(archivo.name)
+            generar_pdf_remito(ruta_temporal, datos_remito, detalles_remito)
+        except (OSError, KeyError, TypeError, ValueError, LayoutError) as error:
+            if ruta_temporal is not None:
+                ruta_temporal.unlink(missing_ok=True)
+            messagebox.showerror(
+                "No se pudo generar el PDF",
+                f"No se registró la transferencia:\n{error}",
+                parent=self,
+            )
+            return
+
+        carpeta_remitos = Path(RUTA_BD).parent / "remitos"
+        if not self.parent_vista._preguntar_impresion_remito(
+            carpeta_remitos,
+            parent=self,
+            confirmar_transferencia=True,
+        ):
+            ruta_temporal.unlink(missing_ok=True)
+            messagebox.showinfo(
+                "Transferencia cancelada",
+                "No se registró la transferencia ni se guardó el PDF.",
+                parent=self,
+            )
+            self.destroy()
+            return
 
         try:
-            registrar_transferencia(
+            id_transferencia = registrar_transferencia(
                 numero_remito=num_remito,
                 fecha=fecha_actual,
                 id_vacunatorio_origen=vac_origen["id_vacunatorio"],
@@ -377,17 +631,57 @@ class VentanaNuevaTransferencia(ctk.CTkToplevel):
                 lista_ampollas_con_cantidad=ampollas_a_enviar,
                 observaciones=obs,
             )
-
-            messagebox.showinfo(
-                "Éxito", 
-                f"Remito {num_remito} emitido correctamente.\n"
-                f"Origen: {origen_nombre} -> Destino: {destino_nombre}"
-            )
-            self.parent_vista.cargar_transferencias()
-            self.destroy()
-
         except Exception as e:
+            ruta_temporal.unlink(missing_ok=True)
             messagebox.showerror("Error", f"No se pudo registrar la transferencia:\n{str(e)}")
+            return
+
+        self.parent_vista.cargar_transferencias()
+        self.destroy()
+        numero_seguro = "".join(
+            caracter if caracter.isalnum() or caracter in "-_." else "_"
+            for caracter in num_remito
+        )
+        ruta_guardada = carpeta_remitos / (
+            f"remito_{id_transferencia}_{numero_seguro}.pdf"
+        )
+        try:
+            guardar_pdf_generado(ruta_temporal, ruta_guardada)
+        except OSError as error:
+            ruta_temporal.unlink(missing_ok=True)
+            messagebox.showerror(
+                "Transferencia registrada",
+                "La transferencia quedó registrada, pero no se pudo guardar "
+                f"el PDF:\n{error}",
+                parent=self.parent_vista,
+            )
+            return
+        finally:
+            ruta_temporal.unlink(missing_ok=True)
+
+        try:
+            if sys.platform == "win32":
+                os.startfile(ruta_guardada)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(ruta_guardada)])
+            else:
+                subprocess.Popen(["xdg-open", str(ruta_guardada)])
+        except OSError as error:
+            messagebox.showerror(
+                "Transferencia registrada",
+                "La transferencia se registró y el PDF quedó guardado en:\n"
+                f"{ruta_guardada}\n\nNo se pudo abrir el visor:\n{error}",
+                parent=self.parent_vista,
+            )
+            return
+
+        messagebox.showinfo(
+            "Transferencia registrada",
+            f"Remito {num_remito} emitido correctamente.\n"
+            f"Origen: {origen_nombre} -> Destino: {destino_nombre}\n\n"
+            f"El PDF quedó guardado en:\n{ruta_guardada}",
+            parent=self.parent_vista,
+        )
 
 
 # --- ALIAS DE COMPATIBILIDAD ---
